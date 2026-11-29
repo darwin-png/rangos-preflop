@@ -121,3 +121,25 @@ input[type=range]{width:100%;accent-color:var(--hl);min-height:32px}
 .toR{margin-top:10px}
 .bd-grid .c.on{text-shadow:0 1px 2px #000c}
 .dr .score{justify-content:center}
+/* ¿Qué hago? */
+.stp{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--hl);color:#06140d;font:700 13px Inter,sans-serif;margin-right:6px;vertical-align:1px}
+.verdict{border:2px solid var(--line);text-align:center;gap:10px;padding:16px 14px}
+.verdict.go{border-color:var(--hl);background:linear-gradient(180deg,#3fb27f22,var(--panel) 70%)}
+.verdict.no{border-color:var(--raise);background:linear-gradient(180deg,#e5484d22,var(--panel) 70%)}
+.verdict.meh{border-color:var(--three);background:linear-gradient(180deg,#f2b84b22,var(--panel) 70%)}
+.vw{font:700 54px/1 'Barlow Condensed',sans-serif;letter-spacing:.5px}
+.go .vw{color:var(--hl)}.no .vw{color:var(--bad)}.meh .vw{color:var(--three)}
+.vl{font-size:17px;line-height:1.4;margin:0}.vl b{color:var(--ink)}
+.meter{position:relative;height:34px;border-radius:999px;background:#0b1411;overflow:visible;margin:22px 0 4px}
+.meter .have{position:absolute;inset:0 auto 0 0;border-radius:999px;background:var(--hl);transition:width .3s}
+.no .meter .have{background:var(--raise)}.meh .meter .have{background:var(--three)}
+.meter b{position:relative;line-height:34px;font:700 16px 'Barlow Condensed',sans-serif;color:#fff;text-shadow:0 1px 2px #000a}
+.meter .need{position:absolute;top:-6px;bottom:-6px;width:0;border-left:3px dashed var(--ink)}
+.meter .need em{position:absolute;bottom:100%;transform:translateX(-50%);white-space:nowrap;font:600 12px Inter,sans-serif;font-style:normal;color:var(--ink);padding-bottom:2px}
+.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;max-width:420px}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--raise)}.dots i.w{background:var(--hl)}.dots i.t{background:#6b7a73}
+.lg{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:0}.lg.w{background:var(--hl)}.lg.t{background:#6b7a73}.lg.l{background:var(--raise)}
+.why{margin:0;padding:0;list-style:none;counter-reset:w;display:grid;gap:12px}
+.why li{counter-increment:w;display:grid;grid-template-columns:30px 1fr;column-gap:10px}
+.why li::before{content:counter(w);grid-row:span 3;width:28px;height:28px;border-radius:50%;border:2px solid var(--hl);color:var(--hl);display:grid;place-items:center;font:700 15px 'Barlow Condensed',sans-serif}
+.why p{margin:2px 0 0;font-size:15px}.why p.mute{font-size:13.5px}

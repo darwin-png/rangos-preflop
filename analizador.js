@@ -25,10 +25,10 @@ function sitRange(pos, sitName, varHas, layer, label) {
   const v = s[1].find(x => varHas && (x.v || '').includes(varHas)) || s[1][0];
   return { mode: 'range', cards: [-1, -1], range: v.layers[layer] || Object.values(v.layers).join(','), label };
 }
-const DEF = () => ({ tool: 'eq', hero: { mode: 'hand', cards: [M.card('As'), M.card('Ks')], range: '', label: '' }, vill: openOf('BTN'), board: [], cell: M.cellOfName('AKo'),
+const DEF = () => ({ tool: 'mesa', mvk: 'all', hero: { mode: 'hand', cards: [M.card('As'), M.card('Ks')], range: '', label: '' }, vill: openOf('BTN'), board: [], cell: M.cellOfName('AKo'),
   pot: 100, bet: 50, eqPick: 'man', man: 30, outsN: 9, outsTwo: false, outsU: 47, bpot: 100, bbet: 75, fold: 40, sdeq: 35, stack: 300, spot: 60 });
 let S = DEF();
-try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.hero && s.vill && Array.isArray(s.board)) S = Object.assign(DEF(), s); } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.hero && s.vill && Array.isArray(s.board)) { S = Object.assign(DEF(), s); if (!s.v2) { S.tool = 'mesa'; S.v2 = 1; } } } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 let LAST = null; // última equidad calculada (para Bote y EV)
 
@@ -152,11 +152,12 @@ function openRange(key) {
 
 // ---------- vistas ----------
 const TOOLS = [
-  { k: 'eq', l: 'Equidad', q: '<b>¿Quién va ganando y por cuánto?</b> Elige tu mano, la del rival (o su rango) y, si quieres, el board.', inp: ['hero', 'vill', 'board'] },
-  { k: 'bd', l: 'Rango vs board', q: '<b>¿Qué parte de su rango le pega a este board?</b> Como Flopzilla: reparte el rango del rival en manos hechas y proyectos.', inp: ['vill', 'board', 'hero'] },
-  { k: 'outs', l: 'Outs', q: '<b>¿Qué cartas te ponen por delante?</b> Cuenta tus outs reales contra la mano o el rango del rival.', inp: ['hero', 'vill', 'board'] },
-  { k: 'cb', l: 'Combos', q: '<b>¿Cuántas manos le quedan al rival?</b> Tus cartas y el board le quitan combos: así funcionan los bloqueadores.', inp: ['hero', 'board', 'vill'] },
-  { k: 'ev', l: 'Bote y EV', q: '<b>¿Pago, foldeo o faroleo?</b> Las cuentas del bote en un segundo, explicadas.', inp: [] }
+  { k: 'mesa', l: '🎯 ¿Qué hago?', q: '<b>Dime tu mano y lo que te apuestan: te digo qué hacer y por qué.</b> Sigue los pasos 1 a 4.', inp: ['mesa'] },
+  { k: 'eq', l: 'Quién gana', q: '<b>¿Quién va ganando y por cuánto?</b> Elige tu mano, la del rival (o su rango) y, si quieres, el board.', inp: ['hero', 'vill', 'board'] },
+  { k: 'bd', l: 'Qué le pega', q: '<b>¿Qué parte de su rango le pega a este board?</b> Como Flopzilla: reparte el rango del rival en manos hechas y proyectos.', inp: ['vill', 'board', 'hero'] },
+  { k: 'outs', l: 'Mis outs', q: '<b>¿Qué cartas te ponen por delante?</b> Cuenta tus outs reales contra la mano o el rango del rival.', inp: ['hero', 'vill', 'board'] },
+  { k: 'cb', l: 'Sus combos', q: '<b>¿Cuántas manos le quedan al rival?</b> Tus cartas y el board le quitan combos: así funcionan los bloqueadores.', inp: ['hero', 'board', 'vill'] },
+  { k: 'ev', l: 'Cuentas del bote', q: '<b>¿Pago, foldeo o faroleo?</b> Las cuentas del bote en un segundo, explicadas.', inp: [] }
 ];
 const EX = {
   eq: [['AA contra KK', { h: 'AsAh', v: 'KdKc', b: '' }], ['Par contra dos cartas altas', { h: 'JsJh', v: 'AdKc', b: '' }], ['Mano dominada', { h: 'AsKh', v: 'AdQc', b: '' }], ['Par mayor contra par menor', { h: 'KsKh', v: '7d7c', b: '' }],
@@ -186,14 +187,18 @@ let view = 'rangos', drill = 'rangos';
 try { view = localStorage.getItem('rangosVista') || 'rangos'; drill = localStorage.getItem('rangosDrill') || 'rangos'; } catch (e) {}
 function renderView() { if (view === 'analizar') renderAn(); }
 
+let mT = 0;
 function buildAn() {
   $('vAn').innerHTML = `<div class="view"><div class="chips" id="anTools">${TOOLS.map(t => `<button data-t="${t.k}">${t.l}</button>`).join('')}</div>
     <p class="q" id="anQ"></p><div class="an" id="anGrid"><div class="an-in" id="anIn"></div><div class="out" id="anOut"></div></div><div id="anEx"></div></div>`;
   $('anEx').onclick = e => { const b = e.target.closest('[data-ex]'); if (!b) return; setEx(EX[S.tool][+b.dataset.ex][1]); renderAn(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('anTools').onclick = e => { const t = e.target.dataset.t; if (t) { S.tool = t; save(); renderAn(); } };
+  $('anIn').oninput = e => { if (e.target.id === 'mPot' || e.target.id === 'mBet') { S[e.target.id === 'mPot' ? 'pot' : 'bet'] = Math.max(0, +e.target.value || 0); save(); clearTimeout(mT); mT = setTimeout(() => { $('mBets').outerHTML = mesaIn().match(/<div class="chips sm" id="mBets">[\s\S]*?<\/div>/)[0]; outMesa(); }, 350); } };
   $('anIn').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
+    if (d.mv) { setRiv(d.mv); if (d.mv !== 'tabla') renderAn(); return; }
+    if (d.bi != null) { S.bet = Math.round((+S.pot || 0) * BETS[+d.bi][0]); save(); renderAn(); return; }
     if (d.m) { const k = b.parentElement.dataset.seg; S[k].mode = d.m; if (d.m === 'range' && !S[k].range) Object.assign(S[k], openOf('BTN'), { mode: 'range', cards: S[k].cards }); save(); renderAn(); }
     else if (d.open) { if (d.open.endsWith('R')) openRange(d.open.slice(0, -1)); else openPicker(d.open); }
     else if (d.rnd) {
@@ -225,10 +230,10 @@ function renderAn() {
   $('anGrid').style.gridTemplateColumns = t.k === 'ev' ? '1fr' : '';
   const label = k => k === 'hero' ? (t.k === 'bd' || t.k === 'cb' ? 'Tú <span class="mute">(tus cartas bloquean)</span>' : 'Tú') : 'Rival';
   $('anIn').hidden = !t.inp.length;
-  $('anIn').innerHTML = t.inp.map(k => k === 'board' ? boardHTML() : plHTML(k, label(k))).join('');
+  $('anIn').innerHTML = t.k === 'mesa' ? mesaIn() : t.inp.map(k => k === 'board' ? boardHTML() : plHTML(k, label(k))).join('');
   $('anEx').innerHTML = (EX[t.k] ? `<div class="pl"><div class="pl-t"><b>Ejemplos para aprender</b></div><div class="chips sm">${EX[t.k].map(([l], i) => `<button data-ex="${i}">${esc(l)}</button>`).join('')}</div></div>` : '');
   $('anOut').oninput = $('anOut').onclick = null; stopSim(); tok++;
-  ({ eq: outEq, bd: outBd, outs: outOuts, cb: outCb, ev: outEv })[t.k]();
+  ({ mesa: outMesa, eq: outEq, bd: outBd, outs: outOuts, cb: outCb, ev: outEv })[t.k]();
 }
 const out = h => { $('anOut').innerHTML = h; };
 const note = h => out(`<div class="card2"><p class="say">${h}</p></div>`);
@@ -327,6 +332,123 @@ function outEq() {
     else if (bd.length >= 3 && bd.length < 5 && hasHand(S.hero)) mt.innerHTML = `<h3>¿Y la próxima carta?</h3><p class="say">Mira qué cartas te ponen por delante en la herramienta <b>Outs</b>.</p><button class="btn" id="goOuts">Ver mis outs</button>`;
     else mt.hidden = true;
     const g = $('goOuts'); if (g) g.onclick = () => { S.tool = 'outs'; save(); renderAn(); };
+  });
+}
+
+// ----- ¿Qué hago? (coach de mesa: una respuesta + el porqué en 4 pasos) -----
+function topText(x) { const w = new Uint8Array(1326); let n = 0; for (const h of M.ORDER) { const ks = M.CELLS[M.cellOfName(h)]; if ((n + ks.length) / 1326 > x + 1e-9) break; for (const k of ks) w[k] = 1; n += ks.length; } return M.rangeText(w); }
+const RIV = [['all', 'Cualquier mano', 'No sé nada: puede tener cualquier cosa.'], ['50', 'Juega mucho', 'Entra con la mitad de las manos.'], ['25', 'Normal', 'Juega 1 de cada 4 manos.'], ['10', 'Solo buenas', 'Solo el 10 % más fuerte.'], ['tabla', 'De mis tablas…', 'Elige un rango de la app.'], ['mano', 'Sé sus cartas', 'Para practicar mano contra mano.']];
+function setRiv(k) {
+  S.mvk = k;
+  if (k === 'mano') { S.vill.mode = 'hand'; if (!hasHand(S.vill)) S.vill.cards = randCards(2, used('vill')); }
+  else if (k === 'tabla') { S.vill.mode = 'range'; openRange('vill'); }
+  else { const x = k === 'all' ? 1 : +k / 100; S.vill = { mode: 'range', cards: S.vill.cards, range: k === 'all' ? 'all' : topText(x), label: RIV.find(r => r[0] === k)[1] }; }
+  save();
+}
+const BETS = [[0, 'Nadie apostó'], [1 / 3, '⅓ bote'], [1 / 2, '½ bote'], [2 / 3, '⅔ bote'], [1, 'Bote'], [2, 'Doble']];
+// outs de cabeza a partir de los proyectos
+const DOUTS = { combo: 15, fd: 9, oesd: 8, gutshot: 4 };
+function quickOuts(draws) {
+  if (draws.includes('combo')) return [15, 'color + escalera'];
+  const fd = draws.includes('fd'), o = draws.includes('oesd'), g = draws.includes('gutshot');
+  if (fd && g) return [12, 'color + escalera por dentro'];
+  if (fd) return [9, 'color: quedan 9 cartas de tu palo'];
+  if (o) return [8, 'escalera abierta: 4 cartas por cada lado'];
+  if (g) return [4, 'escalera por dentro: 4 cartas'];
+  if (draws.includes('overcards')) return [6, 'dos cartas altas: 3 de cada una para hacer top pair'];
+  return [0, ''];
+}
+const SHORT = { sf: 'escalera de color', quads: 'póker', full: 'full', flush: 'color', straight: 'escalera', set: 'un set (trío con pareja en mano)', trips: 'trío', twopair: 'doble pareja', overpair: 'un par más alto que el board', tpgk: 'top pair con buen kicker', tpwk: 'top pair con kicker débil', ppbelow: 'un par por debajo de la carta alta', middle: 'segundo par', weak: 'un par bajo', acehigh: 'solo as alto', nothing: 'nada todavía' };
+const DSHORT = { combo: 'proyecto doble (color + escalera)', fd: 'proyecto de color', oesd: 'escalera abierta', gutshot: 'escalera por dentro', overcards: 'dos cartas más altas que el board', bdfd: 'backdoor de color' };
+function preHand(c) {
+  const [a, b] = c.map(x => x >> 2).sort((x, y) => y - x), s = (c[0] & 3) === (c[1] & 3);
+  const nm = a === b ? M.RANKS[a] + M.RANKS[b] : M.RANKS[a] + M.RANKS[b] + (s ? 's' : 'o');
+  const i = M.ORDER.indexOf(nm); let n = 0; for (let j = 0; j <= i; j++) n += M.CELLS[M.cellOfName(M.ORDER[j])].length;
+  return { nm, top: n / 1326 };
+}
+function mesaIn() {
+  S.hero.mode = 'hand';
+  if (S.vill.mode === 'hand') S.mvk = 'mano'; else if (S.mvk === 'mano' || !RIV.some(r => r[1] === S.vill.label)) S.mvk = 'tabla';
+  const p = S.vill, k = S.mvk || 'all', bet = S.bet || 0, pot = S.pot || 0;
+  const frac = pot ? bet / pot : 0, bf = BETS.find(([f]) => Math.abs(f - frac) < .02);
+  return `<div class="pl"><div class="pl-t"><b><span class="stp">1</span> Tus cartas</b></div><div class="fld"><button class="slots" data-open="hero" aria-label="Elegir tus cartas">${pcH(S.hero.cards[0])}${pcH(S.hero.cards[1])}</button><button class="lnk" data-rnd="hero">Al azar</button></div></div>
+    ${boardHTML().replace('<b>Board</b>', '<b><span class="stp">2</span> Board</b>')}
+    <div class="pl"><div class="pl-t"><b><span class="stp">3</span> ¿Qué puede tener el rival?</b></div>
+      <div class="chips sm" id="mRiv">${RIV.map(([x, l]) => `<button data-mv="${x}" aria-pressed="${x === k}">${l}</button>`).join('')}</div>
+      ${k === 'mano' ? `<div class="fld"><button class="slots" data-open="vill" aria-label="Cartas del rival">${pcH(p.cards[0])}${pcH(p.cards[1])}</button><button class="lnk" data-rnd="vill">Al azar</button></div>`
+        : `<p class="mute">${k === 'tabla' ? `<b>${esc(p.label || 'Rango propio')}</b> · ${M.countRange(W(p.range))} combos · <button class="lnk" data-open="villR">cambiar</button>` : RIV.find(r => r[0] === k)[2]}</p>`}</div>
+    <div class="pl"><div class="pl-t"><b><span class="stp">4</span> ¿Cuánto te apuestan?</b></div>
+      <div class="fld"><label>Bote <span class="mute">(antes de su apuesta)</span><br><input class="inp n" type="number" inputmode="decimal" min="0" id="mPot" value="${pot}"></label><label>Su apuesta<br><input class="inp n" type="number" inputmode="decimal" min="0" id="mBet" value="${bet}"></label></div>
+      <div class="chips sm" id="mBets">${BETS.map(([f, l], i) => `<button data-bi="${i}" aria-pressed="${bf ? bf[0] === f : false}">${l}</button>`).join('')}</div></div>`;
+}
+function dots(w, t) {
+  const W100 = Math.round(w * 100), T100 = Math.round((w + t) * 100) - W100; let s = '';
+  for (let i = 0; i < 100; i++) s += `<i class="${i < W100 ? 'w' : i < W100 + T100 ? 't' : 'l'}"></i>`;
+  return `<div class="dots" aria-label="De 100 manos ganas ${W100}">${s}</div>`;
+}
+function outMesa() {
+  const bd = boardC(), hh = hasHand(S.hero) ? S.hero.cards : [], hv = hasHand(S.vill) ? S.vill.cards : [];
+  if (!hasHand(S.hero)) return note('Empieza por el paso <b>1</b>: toca las casillas y elige tus 2 cartas.');
+  if (S.vill.mode === 'hand' && !hasHand(S.vill)) return note('Elige las cartas del rival, o dile "Cualquier mano".');
+  const H = listOf(S.hero, M.deadOf(bd.concat(hv))), V = listOf(S.vill, M.deadOf(bd.concat(hh)));
+  if (!H.length || !V.length) return note('Las cartas chocan: el rival no puede tener ninguna mano con lo que ya se ve.');
+  const pot = Math.max(0, +S.pot || 0), bet = Math.max(0, +S.bet || 0);
+  const street = ['preflop', '', '', 'flop', 'turn', 'river'][bd.length];
+  out(`<div class="card2 verdict" id="mV"><div class="prog"><span id="mP" style="width:0"></span></div><p class="mute">Calculando…</p></div><div id="mS"></div>`);
+  const job = M.equityJob(H, V, bd, { samples: SIMS });
+  const run = job.st.exact ? f => loop(job, 25000, f) : f => simPar(H, V, bd, f);
+  run((st, done) => {
+    if (!$('mV')) return;
+    if (!st.n) return;
+    const n = st.n, w = st.win / n, t = st.tie / n, e = w + t / 2, E = Math.round(e * 100);
+    const need = bet ? bet / (pot + 2 * bet) : 0, N = Math.round(need * 100);
+    const ev = e * (pot + bet) - (1 - e) * bet;
+    let word, cls, line;
+    if (bet) {
+      if (e >= need + .03) { word = 'PAGA'; cls = 'go'; line = `Ganas <b>${E}</b> de cada 100 y te basta con ganar <b>${N}</b>.`; if (e >= .62 && bd.length < 5) { word = 'SUBE O PAGA'; line += ' Vas claramente por delante: subir cobra más.'; } }
+      else if (e > need - .03) { word = 'DA IGUAL'; cls = 'meh'; line = `Ganas <b>${E}</b> de cada 100 y necesitas <b>${N}</b>: casi lo mismo. Paga si esperas ganar más fichas después.`; }
+      else { word = 'FOLDEA'; cls = 'no'; line = `Ganas <b>${E}</b> de cada 100 pero necesitas <b>${N}</b>. Pagar pierde fichas a la larga.`; }
+    } else {
+      if (e >= .6) { word = 'APUESTA'; cls = 'go'; line = `Ganas <b>${E}</b> de cada 100: vas por delante, haz que pague.`; }
+      else if (e >= .45) { word = 'PASA O APUESTA POCO'; cls = 'meh'; line = `Ganas <b>${E}</b> de cada 100: vais parejos. No hagas crecer mucho el bote.`; }
+      else { word = 'PASA'; cls = 'no'; line = `Ganas solo <b>${E}</b> de cada 100: vas por detrás.`; }
+    }
+    $('mV').className = 'card2 verdict ' + cls;
+    $('mV').innerHTML = `${done ? '' : `<div class="prog"><span style="width:${Math.min(100, n / st.total * 100)}%"></span></div>`}
+      <div class="vw">${word}</div><p class="vl">${line}</p>
+      <div class="meter"><span class="have" style="width:${e * 100}%"></span>${bet ? `<span class="need" style="left:${need * 100}%"><em>necesitas ${N}</em></span>` : ''}<b>tienes ${E}</b></div>`;
+    if (!done) return;
+    // ---- el porqué, paso a paso ----
+    const steps = [];
+    if (bd.length) {
+      const c = M.classify(hh[0], hh[1], bd), q = quickOuts(c.draws), have = SHORT[c.made] + (c.draws.filter(d => d !== 'bdfd').length ? ' + ' + c.draws.filter(d => d !== 'bdfd' && !(d === 'fd' && c.draws.includes('combo'))).map(d => DSHORT[d]).join(' + ') : '');
+      steps.push(['Lo que tienes', `En el ${street} tienes <b>${have}</b>.`, M.STRONG.has(c.made) ? 'Mano fuerte: aquí piensas en cobrar, no en sobrevivir.' : M.PAIR.has(c.made) ? 'Una pareja gana a menudo, pero puede ir por detrás de una mejor.' : 'Sin pareja: tu valor está en lo que puede salir.']);
+      if (q[0] && bd.length < 5) {
+        const mult = bd.length === 3 ? 4 : 2, est = Math.min(100, q[0] * mult - (bd.length === 3 && q[0] > 8 ? q[0] - 8 : 0));
+        steps.push(['La cuenta rápida', `Tienes unos <b>${q[0]} outs</b> (${q[1]}). ${q[0]} × ${mult}${bd.length === 3 && q[0] > 8 ? ` − ${q[0] - 8}` : ''} ≈ <b>${est} %</b> de ligar ${bd.length === 3 ? 'de aquí al river' : 'en el river'}.`, `Truco: en el flop multiplica los outs por 4; en el turn, por 2.${bd.length === 3 && q[0] > 8 ? ' Con más de 8 outs resta lo que pase de 8.' : ''} El cálculo completo dio ${E} %${Math.abs(est - E) > 8 ? ' (no es igual porque a veces ya vas ganando o tu out también le ayuda a él)' : ''}.`]);
+      } else steps.push(['Cuánto ganas', `Contra lo que puede tener, ganas <b>${E} de cada 100</b> veces.`, 'Cada punto verde es una mano que ganas si se juega hasta el final.']);
+    } else {
+      const ph = preHand(hh);
+      steps.push(['Lo que tienes', `<b>${ph.nm}</b> está entre el <b>${Math.max(1, Math.round(ph.top * 100))} %</b> de manos más fuertes.`, ph.top <= .1 ? 'Mano premium: jugarla fuerte casi siempre.' : ph.top <= .3 ? 'Buena mano: mira tu posición en la pestaña Rangos.' : 'Mano débil: la mayoría de veces se tira antes del flop.']);
+      if (hasHand(S.vill)) { const [nm, rule] = matchup(hh, S.vill.cards); steps.push(['El tipo de pelea', `<b>${nm}</b>.`, rule]); }
+      else steps.push(['Cuánto ganas', `Contra ${S.vill.range === 'all' ? 'una mano cualquiera' : 'ese tipo de rival'} ganas <b>${E} de cada 100</b>.`, 'Cuanto más ajustado juega el rival, peor te va con manos medianas.']);
+    }
+    if (bet) {
+      const fr = pot ? bet / pot : 0, nm = BETS.find(([f]) => Math.abs(f - fr) < .02);
+      steps.push(['Lo que cuesta pagar', `Si pagas, el bote queda en <b>${num(pot + 2 * bet)}</b> (${num(pot)} que había + ${num(bet)} suyos + ${num(bet)} tuyos). Tú pones ${num(bet)} de esos ${num(pot + 2 * bet)}: ${num(bet)} ÷ ${num(pot + 2 * bet)} = <b>${N} %</b>. Esa es la parte de las veces que tienes que ganar.`, `${nm ? `Contra una apuesta de ${nm[1].toLowerCase()} necesitas siempre ${N} %. ` : ''}Memoriza: ⅓ bote → 20 %, ½ → 25 %, ⅔ → 29 %, bote → 33 %.`]);
+      steps.push(['La decisión', `${E} ${e >= need ? '≥' : '<'} ${N} → <b>${e >= need ? 'pagar gana' : 'pagar pierde'}</b> unas <b>${num(Math.abs(ev))} fichas</b> de media cada vez.`, e >= need ? 'No vas a ganar siempre; ganas a la larga. Eso es jugar con EV+.' : (bd.length && bd.length < 5 && e > .15 ? `Solo valdría si después le sacas <b>${num(((1 - e) * bet - e * (pot + bet)) / e)}</b> fichas más cuando ligues (odds implícitas).` : 'Foldear aquí no es miedo: es ahorrar fichas.')]);
+    } else steps.push(['La decisión', cls === 'go' ? 'Apuesta para que paguen las manos peores.' : cls === 'meh' ? 'Pasar controla el bote; una apuesta pequeña también vale.' : 'Pasa y mira si te apuestan: entonces compara con lo que cuesta pagar.', 'Pon cuánto te apuestan en el paso 4 y te digo si pagar es rentable.']);
+    let rivTxt = '';
+    if (S.vill.mode === 'range' && bd.length) {
+      const r = M.boardBreakdown(W(S.vill.range), bd, hh), tot = r.bucket.reduce((a, b) => a + b, 0) || 1;
+      rivTxt = `<div class="card2"><h3>Lo que tiene el rival aquí</h3><div class="bar thin">${r.bucket.map((x, i) => `<span style="flex-basis:${x / tot * 100}%;background:${BUCK[i][2]}"></span>`).join('')}</div>
+        <p class="say">De cada 10 manos suyas: <b>${Math.round(r.bucket[0] / tot * 10)}</b> fuertes, <b>${Math.round(r.bucket[1] / tot * 10)}</b> con pareja, <b>${Math.round(r.bucket[2] / tot * 10)}</b> solo proyecto y <b>${Math.round(r.bucket[3] / tot * 10)}</b> nada.</p>
+        <button class="lnk" id="mBd">Verlo mano por mano</button></div>`;
+    }
+    $('mS').innerHTML = `<div class="card2"><h3>De cada 100 veces</h3>${dots(w, t)}<p class="mute"><span class="lg w"></span> ganas ${Math.round(w * 100)} · <span class="lg t"></span> empatas ${Math.round((w + t) * 100) - Math.round(w * 100)} · <span class="lg l"></span> pierdes ${100 - Math.round((w + t) * 100)}</p></div>
+      <div class="card2"><h3>Por qué, en ${steps.length} pasos</h3><ol class="why">${steps.map(([h, a, b]) => `<li><b>${h}</b><p>${a}</p><p class="mute">${b}</p></li>`).join('')}</ol></div>${rivTxt}
+      <p class="mute" style="padding:0 4px">${st.exact ? `Cálculo exacto (${num(n)} finales posibles).` : `Basado en ${num(n)} manos simuladas.`}</p>`;
+    const g = $('mBd'); if (g) g.onclick = () => { S.tool = 'bd'; save(); renderAn(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   });
 }
 
