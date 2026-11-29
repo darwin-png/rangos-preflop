@@ -10,6 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="analizador.css">
 <style>body{margin:0}[hidden]{display:none!important}.wrap{padding-top:max(14px,env(safe-area-inset-top))!important}</style>
 <title>Rangos Preflop</title>
 <meta name="theme-color" content="#0b1411">
@@ -93,12 +94,15 @@ h1{font:700 32px/1.05 'Barlow Condensed',sans-serif;letter-spacing:-.01em;margin
 <div class="wrap">
   <header>
     <div><h1>Rangos Preflop</h1><div class="types" id="types"></div></div>
-    <div class="tabs">
-      <button id="tRangos" aria-pressed="true">Rangos</button>
-      <button id="tQuiz" aria-pressed="false">Practicar</button>
+    <div class="tabs" id="tabs">
+      <button data-v="rangos" aria-pressed="true">Rangos</button>
+      <button data-v="practicar" aria-pressed="false">Practicar</button>
+      <button data-v="analizar" aria-pressed="false">Analizar</button>
+      <button data-v="aprender" aria-pressed="false">Aprender</button>
     </div>
   </header>
-  <div class="main">
+  <div class="chips sm" id="drBar" hidden style="margin-bottom:14px"></div>
+  <div class="main" id="mainR">
     <div class="left">
       <div class="table" id="table">
         <div class="felt"></div>
@@ -114,6 +118,7 @@ h1{font:700 32px/1.05 'Barlow Condensed',sans-serif;letter-spacing:-.01em;margin
         <div class="legend" id="legend"></div>
         <div class="grid" id="grid"></div>
         <div class="info" id="info"></div>
+        <button class="lnk toR" id="toAn">Analizar este rango en un flop →</button>
       </section>
       <section id="vQuiz" hidden>
         <div class="quiz">
@@ -125,9 +130,12 @@ h1{font:700 32px/1.05 'Barlow Condensed',sans-serif;letter-spacing:-.01em;margin
           <div class="score"><div><b id="sOk">0</b>aciertos</div><div><b id="sTot">0</b>jugadas</div><div><b id="sStreak">0</b>racha</div><div><b id="sBest">0</b>mejor racha</div></div>
         </div>
       </section>
-      <div class="foot">Suited arriba a la derecha de la diagonal, offsuit abajo a la izquierda. Toca cualquier mano para ver desde dónde se abre.<br><span id="src"></span></div>
+      <div class="foot" id="footR">Suited arriba a la derecha de la diagonal, offsuit abajo a la izquierda. Toca cualquier mano para ver desde dónde se abre.<br><span id="src"></span></div>
     </div>
   </div>
+  <section id="vAn" hidden></section>
+  <section id="vDr" hidden></section>
+  <section id="vAp" hidden></section>
 </div>
 
 <script>
@@ -364,14 +372,15 @@ $('answers').onclick=e=>{
 };
 function paint(){$('sOk').textContent=score.ok;$('sTot').textContent=score.tot;$('sStreak').textContent=score.streak;$('sBest').textContent=score.best}
 function tab(quiz){
-  $('tRangos').setAttribute('aria-pressed',!quiz);$('tQuiz').setAttribute('aria-pressed',quiz);
   $('vRangos').hidden=quiz;$('vQuiz').hidden=!quiz;
   if(quiz){$('vQuiz').prepend($('grid'));$('grid').style.marginBottom='14px';paint();next()}
   else{$('info').before($('grid'));$('grid').style.marginBottom='';for(const c of cells)c.style.opacity='';q=null;render()}
 }
-$('tRangos').onclick=()=>tab(false);$('tQuiz').onclick=()=>tab(true);
 seats();buildFocus();render();
+window.RP={expand,TYPES,A,ty:()=>ty,tab,curRange:()=>{const t=cur();return{label:t.t,range:Object.values(t.layers).join(',')}}};
 }
 </script>
+<script src="motor.js"></script>
+<script src="analizador.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));</script>
 </body></html>

@@ -16,3 +16,16 @@ App web instalable (PWA) para estudiar y consultar rangos preflop de Texas Hold'
 
 ## Actualizar
 Editar `index.html` y subir el número de versión en `sw.js` (`rangos-vN`) para que los teléfonos tomen la versión nueva.
+
+## Analizador, práctica y lecciones
+
+- **Analizar**: cinco herramientas que comparten tu mano, la del rival (o su rango) y el board.
+  - **Equidad**: mano o rango contra mano o rango, en cualquier calle. Cálculo exacto cuando se puede; si no, simulación de 300.000 manos.
+  - **Rango vs board**: reparte el rango del rival en manos hechas y proyectos, al estilo Flopzilla. Si tú también eliges un rango, compara la ventaja de rango.
+  - **Outs**: prueba cada carta que puede salir y marca cuáles te ponen por delante, los outs sucios y la regla del 2 y del 4.
+  - **Combos**: cuántos combos le quedan al rival según las cartas que ves, y qué le quitan tus bloqueadores.
+  - **Bote y EV**: pot odds, EV del call, odds implícitas, farol y MDF, semifarol, SPR y una chuleta de tamaños.
+- **Practicar**: además de los rangos, ejercicios de combos, outs, pot odds, ¿pagas? y equidad preflop.
+- **Aprender**: 14 lecciones cortas; cada una con un ejemplo para probar en el analizador.
+
+`motor.js` contiene el evaluador y todas las cuentas, sin interfaz. El evaluador está comprobado contra uno de referencia en 40.000 manos, y los números de referencia (AA contra KK 81,3 %, AA contra una mano al azar 85 %) coinciden con los publicados.
