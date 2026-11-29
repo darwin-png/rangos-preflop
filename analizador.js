@@ -227,14 +227,14 @@ function renderAn() {
   $('anIn').hidden = !t.inp.length;
   $('anIn').innerHTML = t.inp.map(k => k === 'board' ? boardHTML() : plHTML(k, label(k))).join('');
   $('anEx').innerHTML = (EX[t.k] ? `<div class="pl"><div class="pl-t"><b>Ejemplos para aprender</b></div><div class="chips sm">${EX[t.k].map(([l], i) => `<button data-ex="${i}">${esc(l)}</button>`).join('')}</div></div>` : '');
-  $('anOut').oninput = $('anOut').onclick = null;
+  $('anOut').oninput = $('anOut').onclick = null; stopSim(); tok++;
   ({ eq: outEq, bd: outBd, outs: outOuts, cb: outCb, ev: outEv })[t.k]();
 }
 const out = h => { $('anOut').innerHTML = h; };
 const note = h => out(`<div class="card2"><p class="say">${h}</p></div>`);
 let tok = 0;
 function loop(job, budget, onStep) {
-  const my = ++tok, t0 = performance.now();
+  stopSim(); const my = ++tok, t0 = performance.now();
   (function f() {
     if (my !== tok) return;
     job.step(budget);
@@ -242,6 +242,40 @@ function loop(job, budget, onStep) {
     onStep(job.st, done);
     if (!done) requestAnimationFrame(f);
   })();
+}
+
+// Simulación grande (10 millones de manos) repartida en varios workers
+const SIMS = 10000000;
+let workers = [];
+function stopSim() { workers.forEach(w => w.terminate()); workers = []; }
+function simPar(H, V, bd, onStep) {
+  stopSim(); const my = ++tok;
+  const st = { win: 0, tie: 0, lose: 0, n: 0, hc: new Float64Array(9), vc: new Float64Array(9), done: false, exact: false, total: SIMS };
+  let k = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+  if (typeof Worker === 'undefined') k = 0;
+  const parts = [];
+  try { for (let i = 0; i < k; i++) workers.push(new Worker('sim.js')); } catch (e) { stopSim(); }
+  if (!workers.length) { // sin workers: en el hilo principal, sin límite de tiempo
+    const job = M.equityJob(H, V, bd, { samples: SIMS, exactLimit: 1 });
+    (function f() { if (my !== tok) return; job.step(150000); job.st.total = SIMS; onStep(job.st, job.st.done); if (!job.st.done) setTimeout(f, 0); })();
+    return;
+  }
+  const per = Math.ceil(SIMS / workers.length); let last = 0;
+  workers.forEach((w, i) => {
+    w.onmessage = e => {
+      if (my !== tok) return;
+      parts[i] = e.data;
+      const d = parts.filter(Boolean);
+      st.n = st.win = st.tie = st.lose = 0; st.hc.fill(0); st.vc.fill(0);
+      for (const p of d) { st.n += p.n; st.win += p.win; st.tie += p.tie; st.lose += p.lose; for (let c = 0; c < 9; c++) { st.hc[c] += p.hc[c]; st.vc[c] += p.vc[c]; } }
+      st.done = d.length === workers.length && d.every(p => p.done);
+      const now = performance.now();
+      if (st.done || now - last > 120) { last = now; onStep(st, st.done); }
+      if (st.done) stopSim();
+    };
+    w.onerror = () => { if (my !== tok) return; parts[i] = parts[i] || { n: 0, win: 0, tie: 0, lose: 0, hc: [], vc: [], done: true }; parts[i].done = true; };
+    w.postMessage({ H, V, bd, samples: per });
+  });
 }
 
 // ----- Equidad -----
@@ -268,8 +302,8 @@ function outEq() {
   if (S.vill.mode === 'hand' && !hasHand(S.vill)) return note('Toca <b>Rival</b> y elige sus 2 cartas, o cámbialo a <b>Rango</b> si no sabes qué tiene.');
   if (!H.length || !V.length) return note('Ese rango está vacío o todas sus manos chocan con las cartas que ya se ven.');
   out(`<div class="card2"><div class="prog"><span id="eqP" style="width:0"></span></div><div id="eqR"><p class="mute">Calculando…</p></div></div><div class="card2" id="eqF" hidden></div><div class="card2" id="eqM" hidden></div>`);
-  const job = M.equityJob(H, V, bd, { samples: 300000 });
-  loop(job, 25000, (st, done) => {
+  const job = M.equityJob(H, V, bd, { samples: SIMS });
+  (job.st.exact ? f => loop(job, 25000, f) : f => simPar(H, V, bd, f))((st, done) => {
     if (!$('eqR')) return;
     $('eqP').style.width = Math.min(100, st.n / st.total * 100) + '%';
     if (!st.n) { if (done) $('eqR').innerHTML = '<p class="say">No hay combinaciones posibles: las manos comparten cartas.</p>'; return; }
@@ -280,7 +314,7 @@ function outEq() {
     $('eqR').innerHTML = `<div class="fld" style="justify-content:space-between"><div><div class="mute">Tú</div><div class="big">${pct(e)}</div></div><div style="text-align:right"><div class="mute">Rival</div><div class="big">${pct(1 - e)}</div></div></div>
       <div class="bar"><span style="flex-basis:${w * 100}%;background:var(--hl)">${w > .12 ? 'Ganas' : ''}</span><span style="flex-basis:${t * 100}%;background:#6b7a73">${t > .1 ? 'Empate' : ''}</span><span style="flex-basis:${l * 100}%;background:var(--raise)">${l > .12 ? 'Pierdes' : ''}</span></div>
       <p class="say">De cada 100 veces que se juega hasta el river ganas <b>${W100}</b>${T100 > 0 ? `, empatas <b>${T100}</b>` : ''} y pierdes <b>${L100}</b>. ${odds} ${read}</p>
-      <p class="mute">${st.exact ? `Cálculo exacto: ${num(n)} finales posibles.` : `Simulación de ${num(n)} manos al azar (margen ±${nf(196 * Math.sqrt(e * (1 - e) / n), 1)} puntos).`} La equidad cuenta los empates como medio bote.</p>`;
+      <p class="mute">${st.exact ? `Cálculo exacto: ${num(n)} finales posibles.` : `${done ? 'Simulación' : 'Simulando'} de ${num(n)}${done ? '' : ' de ' + num(st.total)} manos al azar (margen ±${nf(196 * Math.sqrt(e * (1 - e) / n), 2)} puntos).`} La equidad cuenta los empates como medio bote.</p>`;
     if (!done) return;
     if (S.hero.mode === 'hand') LAST = { eq: e, desc: S.hero.cards.map(cname).join(' ') + (bd.length ? ' en ' + bd.map(cname).join(' ') : ' preflop') };
     const rows = []; for (let c = 8; c >= 0; c--) { const a = st.hc[c] / n, b = st.vc[c] / n; if (a > .004 || b > .004) rows.push(`<tr><td>${M.CATS[c]}</td><td>${pct(a, 0)}</td><td>${pct(b, 0)}</td></tr>`); }

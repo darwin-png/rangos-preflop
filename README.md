@@ -20,7 +20,7 @@ Editar `index.html` y subir el número de versión en `sw.js` (`rangos-vN`) para
 ## Analizador, práctica y lecciones
 
 - **Analizar**: cinco herramientas que comparten tu mano, la del rival (o su rango) y el board.
-  - **Equidad**: mano o rango contra mano o rango, en cualquier calle. Cálculo exacto cuando se puede; si no, simulación de 300.000 manos.
+  - **Equidad**: mano o rango contra mano o rango, en cualquier calle. Cálculo exacto cuando se puede; si no, simulación de 10 millones de manos, repartida entre los núcleos del teléfono (`sim.js`).
   - **Rango vs board**: reparte el rango del rival en manos hechas y proyectos, al estilo Flopzilla. Si tú también eliges un rango, compara la ventaja de rango.
   - **Outs**: prueba cada carta que puede salir y marca cuáles te ponen por delante, los outs sucios y la regla del 2 y del 4.
   - **Combos**: cuántos combos le quedan al rival según las cartas que ves, y qué le quitan tus bloqueadores.
