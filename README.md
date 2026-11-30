@@ -17,7 +17,10 @@ App web instalable (PWA) para estudiar y consultar rangos preflop de Texas Hold'
 ## Actualizar
 Editar `index.html` y subir el número de versión en `sw.js` (`rangos-vN`) para que los teléfonos tomen la versión nueva.
 
-## Analizador, práctica y lecciones
+## Analizador, práctica y ruta de aprendizaje
+
+**Aprender** es una ruta de 14 bloques en 4 niveles (Las cuentas → Decidir → Leer las manos → Jugar como profesional). Cada bloque: idea, ejemplo, truco y 10 preguntas; con 8 aciertos queda dominado y abre el siguiente. Las tarjetas de lo dominado vuelven en un repaso diario con repetición espaciada (1, 3, 7, 16 y 35 días). Con 3 bloques dominados se abre la mezcla. "¿Qué hago?" tiene modo entrenamiento: primero respondes tú.
+
 
 - **Analizar**: cinco herramientas que comparten tu mano, la del rival (o su rango) y el board.
   - **¿Qué hago?** (pantalla de inicio): tus cartas, el board, qué puede tener el rival y cuánto te apuestan → una respuesta grande (PAGA / FOLDEA / APUESTA…), 100 puntos de colores con las manos que ganas y el porqué en 4 pasos con el truco para hacerlo de cabeza.

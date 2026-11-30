@@ -193,6 +193,7 @@ function buildAn() {
     <p class="q" id="anQ"></p><div class="an" id="anGrid"><div class="an-in" id="anIn"></div><div class="out" id="anOut"></div></div><div id="anEx"></div></div>`;
   $('anEx').onclick = e => { const b = e.target.closest('[data-ex]'); if (!b) return; setEx(EX[S.tool][+b.dataset.ex][1]); renderAn(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   $('anTools').onclick = e => { const t = e.target.dataset.t; if (t) { S.tool = t; save(); renderAn(); } };
+  $('anIn').onchange = e => { if (e.target.id === 'mTr') { S.train = e.target.checked; save(); outMesa(); } };
   $('anIn').oninput = e => { if (e.target.id === 'mPot' || e.target.id === 'mBet') { S[e.target.id === 'mPot' ? 'pot' : 'bet'] = Math.max(0, +e.target.value || 0); save(); clearTimeout(mT); mT = setTimeout(() => { $('mBets').outerHTML = mesaIn().match(/<div class="chips sm" id="mBets">[\s\S]*?<\/div>/)[0]; outMesa(); }, 350); } };
   $('anIn').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -371,7 +372,7 @@ function mesaIn() {
   if (S.vill.mode === 'hand') S.mvk = 'mano'; else if (S.mvk === 'mano' || !RIV.some(r => r[1] === S.vill.label)) S.mvk = 'tabla';
   const p = S.vill, k = S.mvk || 'all', bet = S.bet || 0, pot = S.pot || 0;
   const frac = pot ? bet / pot : 0, bf = BETS.find(([f]) => Math.abs(f - frac) < .02);
-  return `<div class="pl"><div class="pl-t"><b><span class="stp">1</span> Tus cartas</b></div><div class="fld"><button class="slots" data-open="hero" aria-label="Elegir tus cartas">${pcH(S.hero.cards[0])}${pcH(S.hero.cards[1])}</button><button class="lnk" data-rnd="hero">Al azar</button></div></div>
+  return `<label class="trn"><input type="checkbox" id="mTr" ${S.train ? 'checked' : ''}><span><b>Modo entrenamiento</b><br><span class="mute">Primero respondes tú y después te muestro la respuesta.</span></span></label><div class="pl"><div class="pl-t"><b><span class="stp">1</span> Tus cartas</b></div><div class="fld"><button class="slots" data-open="hero" aria-label="Elegir tus cartas">${pcH(S.hero.cards[0])}${pcH(S.hero.cards[1])}</button><button class="lnk" data-rnd="hero">Al azar</button></div></div>
     ${boardHTML().replace('<b>Board</b>', '<b><span class="stp">2</span> Board</b>')}
     <div class="pl"><div class="pl-t"><b><span class="stp">3</span> ¿Qué puede tener el rival?</b></div>
       <div class="chips sm" id="mRiv">${RIV.map(([x, l]) => `<button data-mv="${x}" aria-pressed="${x === k}">${l}</button>`).join('')}</div>
@@ -400,6 +401,7 @@ function outMesa() {
   run((st, done) => {
     if (!$('mV')) return;
     if (!st.n) return;
+    if (S.train && !done) { $('mV').className = 'card2 verdict'; $('mV').innerHTML = '<p class="vl">Mientras calculo, piensa: <b>¿cuánto ganas?' + (S.bet ? ' ¿Cuánto necesitas? ¿Pagas?' : ' ¿Apuestas?') + '</b></p>'; return; }
     const n = st.n, w = st.win / n, t = st.tie / n, e = w + t / 2, E = Math.round(e * 100);
     const need = bet ? bet / (pot + 2 * bet) : 0, N = Math.round(need * 100);
     const ev = e * (pot + bet) - (1 - e) * bet;
@@ -449,7 +451,32 @@ function outMesa() {
       <div class="card2"><h3>Por qué, en ${steps.length} pasos</h3><ol class="why">${steps.map(([h, a, b]) => `<li><b>${h}</b><p>${a}</p><p class="mute">${b}</p></li>`).join('')}</ol></div>${rivTxt}
       <p class="mute" style="padding:0 4px">${st.exact ? `Cálculo exacto (${num(n)} finales posibles).` : `Basado en ${num(n)} manos simuladas.`}</p>`;
     const g = $('mBd'); if (g) g.onclick = () => { S.tool = 'bd'; save(); renderAn(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    if (S.train) trainAsk(E, N, bet, word, cls);
   });
+}
+function trainAsk(E, N, bet, word, cls) {
+  const V = $('mV'), Sx = $('mS'); V.hidden = Sx.hidden = true;
+  const q = document.createElement('div'); q.className = 'card2'; q.id = 'mQ'; V.before(q);
+  const tens = x => Math.round(x / 10) * 10, Qs = [];
+  Qs.push({ q: '¿Cuántas de cada 100 crees que ganas?', o: [...new Set([tens(E), 10, 20, 30, 40, 50, 60, 70, 80, 90])].slice(0, 1).concat(shuffle([10, 20, 30, 40, 50, 60, 70, 80, 90].filter(x => x !== tens(E))).slice(0, 3)).sort((a, b) => a - b).map(x => ({ l: '≈ ' + x, ok: x === tens(E) })), why: `Ganas ${E} de cada 100.` });
+  if (bet) {
+    const os = [...new Set([N, 20, 25, 29, 33, 40, 50])]; const pick = [N, ...shuffle(os.filter(x => x !== N)).slice(0, 3)].sort((a, b) => a - b);
+    Qs.push({ q: '¿Qué % necesitas para pagar?', o: pick.map(x => ({ l: x + ' %', ok: x === N })), why: `Necesitas ${N} %: lo que pagas ÷ bote final.` });
+    Qs.push({ q: '¿Qué haces?', o: [{ l: 'Pagar', ok: cls !== 'no' }, { l: 'Foldear', ok: cls !== 'go' }], why: `${word}.` });
+  } else Qs.push({ q: '¿Qué haces?', o: [{ l: 'Apostar', ok: cls === 'go' || cls === 'meh' }, { l: 'Pasar', ok: cls !== 'go' }], why: `${word}.` });
+  let i = 0, ok = 0;
+  (function ask() {
+    if (i >= Qs.length) { q.innerHTML = `<p class="vl">Acertaste <b>${ok} de ${Qs.length}</b>. Esta es la respuesta completa:</p>`; V.hidden = Sx.hidden = false; return; }
+    const Q = Qs[i];
+    q.innerHTML = `<div class="qz-h"><span>Entrenamiento</span><span>${i + 1} / ${Qs.length}</span></div><div class="dr-q" style="text-align:left">${Q.q}</div><div class="answers">${Q.o.map((o, j) => `<button data-j="${j}">${o.l}</button>`).join('')}</div><div id="mQf"></div>`;
+    q.querySelector('.answers').onclick = e => {
+      const b = e.target.closest('button'); if (!b || q.dataset.lock) return; q.dataset.lock = 1;
+      const o = Q.o[+b.dataset.j]; if (o.ok) ok++;
+      [...q.querySelector('.answers').children].forEach((x, j) => { if (Q.o[j].ok) x.classList.add('okb'); else if (x === b) x.classList.add('badb'); });
+      $('mQf').innerHTML = `<div class="dr-fb"><div class="h ${o.ok ? 'ok' : 'bad'}">${o.ok ? 'Bien' : 'No'}</div><div>${Q.why}</div><div><button class="btn pri" id="mQn">${i + 1 < Qs.length ? 'Siguiente' : 'Ver la respuesta'}</button></div></div>`;
+      $('mQn').onclick = () => { delete q.dataset.lock; i++; ask(); };
+    };
+  })();
 }
 
 // ----- Rango vs board -----
@@ -718,8 +745,8 @@ function genOuts() {
   }
 }
 const POTS = [60, 120, 180, 240, 300];
-function genOdds() {
-  const v = rint(3), P = POTS[rint(5)], [lab, f] = SIZES[rint(SIZES.length)], B = Math.round(P * f), r = x => Math.round(x * 100);
+function genOdds(vf) {
+  const v = vf ?? rint(3), P = POTS[rint(5)], [lab, f] = SIZES[rint(SIZES.length)], B = Math.round(P * f), r = x => Math.round(x * 100);
   if (v === 0) { const ans = r(M.potOdds(P, B)); return { q: `Bote <b>${P}</b>. El rival apuesta <b>${B}</b> (${lab === 'Bote' ? 'bote' : lab + ' de bote'}). ¿Qué equidad necesitas para pagar?`, vis: '', o: opts(ans, [r(B / P), r(B / (P + B)), ans + 5, ans - 5, ans + 10, 17, 20, 25, 29, 33, 40]).map(x => ({ ...x, l: x.l + ' %' })), exp: `Pagas ${B} para un bote final de ${P + 2 * B} (${P} + ${B} + ${B}): ${B} ÷ ${P + 2 * B} = <b>${ans} %</b>. Atajo: ½ bote → 25 %, bote → 33 %.` }; }
   if (v === 1) { const ans = r(M.foldNeeded(P, B)); return { q: `Bote <b>${P}</b>. Apuestas <b>${B}</b> de farol. ¿Qué % de las veces tiene que foldear el rival para que ganes?`, vis: '', o: opts(ans, [r(M.potOdds(P, B)), r(M.mdf(P, B)), ans + 10, ans - 10, 25, 33, 40, 50, 67]).map(x => ({ ...x, l: x.l + ' %' })), exp: `Arriesgas ${B} para ganar ${P}: ${B} ÷ (${P} + ${B}) = <b>${ans} %</b>. Atajo: ½ bote → 33 %, bote → 50 %.` }; }
   const ans = r(M.mdf(P, B)); return { q: `Bote <b>${P}</b>. Te apuestan <b>${B}</b>. ¿Con qué % mínimo de tu rango debes seguir para que no te puedan farolear con cualquier cosa (MDF)?`, vis: '', o: opts(ans, [r(M.foldNeeded(P, B)), r(M.potOdds(P, B)), ans + 10, ans - 10, 50, 60, 67, 75]).map(x => ({ ...x, l: x.l + ' %' })), exp: `MDF = bote ÷ (bote + apuesta) = ${P} ÷ ${P + B} = <b>${ans} %</b>. Contra ½ bote defiendes el 67 %; contra bote, el 50 %.` };
@@ -833,14 +860,237 @@ const LESSONS = [
       <div class="box trick"><b class="k">Truco:</b> pagar un 3-bet baja el SPR. Por eso los pares chicos pierden valor en botes de 3-bet: su gracia es ligar set con SPR alto.</div>`,
     try: () => setEx({ set: { stack: 300, spot: 60 } }, 'ev') }
 ];
+// ---------- Ruta de aprendizaje por bloques ----------
+// Nuevos generadores de preguntas para los bloques
+const pc = x => x + ' %';
+function gCombosBase() {
+  const v = rint(5), hi = 12 - rint(8), lo = hi - 1 - rint(Math.min(6, hi)), a = M.RANKS[hi], b = M.RANKS[lo];
+  const Q = [[`${a}${a} (un par)`, 6, `4 cartas de cada valor: 4 × 3 ÷ 2 = <b>6</b>.`],
+    [`${a}${b} suited (mismo palo)`, 4, `Uno por palo: ♠ ♥ ♦ ♣ → <b>4</b>.`],
+    [`${a}${b} offsuit (distinto palo)`, 12, `4 × 4 = 16 en total, menos 4 suited = <b>12</b>.`],
+    [`${a}${b} (suited y offsuit)`, 16, `4 ${PLURAL[a]} × 4 ${PLURAL[b]} = <b>16</b>.`],
+    [`todos los pares (22 a AA)`, 78, `13 pares × 6 combos = <b>78</b>.`]][v];
+  return { q: `¿Cuántos combos hay de <b>${Q[0]}</b>?<small>Sin cartas vistas.</small>`, vis: '', o: opts(Q[1], [4, 6, 8, 12, 16, 24, 78, 52, 3]), exp: Q[2] + ' Recuerda: par 6, suited 4, offsuit 12, total 16.' };
+}
+function gOutsTipo() {
+  const L = [['proyecto de color', 9, '13 cartas del palo − las 4 que ves = 9.'], ['proyecto de escalera abierta', 8, '4 cartas por cada punta = 8.'], ['gutshot (escalera por dentro)', 4, 'Solo te sirve un valor: sus 4 cartas.'], ['color + escalera abierta', 15, '9 del color + 8 de la escalera − 2 que se repiten = 15.'], ['dos overcards', 6, '3 cartas de cada una para hacer top pair = 6.'], ['un par en mano que quiere set', 2, 'Quedan 2 cartas de tu valor.']];
+  const [n, o, why] = L[rint(L.length)];
+  return { q: `Tienes <b>${n}</b>. ¿Cuántos outs son?`, vis: '', o: opts(o, [2, 4, 6, 8, 9, 12, 15]), exp: `${why} → <b>${o} outs</b>.` };
+}
+function gRule() {
+  const o = [4, 6, 8, 9, 12, 15][rint(6)], two = Math.random() < .5, ans = two ? M.rule(o, true) : o * 2;
+  return { q: `Tienes <b>${o} outs</b> ${two ? 'en el <b>flop</b> y vas all-in (ves turn y river)' : 'en el <b>turn</b> (queda una carta)'}. ¿Qué % de ligar, de cabeza?`, vis: '',
+    o: opts(ans, [o * 2, o * 4, M.rule(o, true), o * 3, o * 2 + 4, Math.max(2, o * 2 - 4)]).map(x => ({ ...x, l: '≈ ' + pc(x.l) })),
+    exp: two ? `Dos cartas → × 4: ${o} × 4${o > 8 ? ` − ${o - 8} (lo que pasa de 8)` : ''} = <b>${ans} %</b>. Real: ${pct(M.hitTwo(o, 47), 0)}.` : `Una carta → × 2: ${o} × 2 = <b>${ans} %</b>. Real: ${pct(M.hitOne(o, 46), 0)}.` };
+}
+function gEV() {
+  const P = POTS[rint(5)], [lab, f] = SIZES[1 + rint(5)], B = Math.round(P * f), e = (2 + rint(13)) * 5 / 100;
+  const ev = Math.round(e * (P + B) - (1 - e) * B), alt = [Math.round(e * P - (1 - e) * B), -ev, ev + 10, ev - 10, Math.round(e * (P + 2 * B)), ev + 20];
+  return { q: `Bote <b>${P}</b>, te apuestan <b>${B}</b> y ganas el <b>${Math.round(e * 100)} %</b> de las veces. ¿Cuánto ganas o pierdes de media si pagas?`, vis: '',
+    o: opts(ev, alt).map(x => ({ ...x, l: (+x.l > 0 ? '+' : '') + x.l })),
+    exp: `Si ganas te llevas ${P} + ${B} = ${P + B}; si pierdes, pierdes tu ${B}. EV = ${nf(e, 2)} × ${P + B} − ${nf(1 - e, 2)} × ${B} = <b>${ev > 0 ? '+' : ''}${ev}</b>. ${ev > 0 ? 'Positivo: pagar gana a la larga.' : 'Negativo: pagar pierde a la larga.'}` };
+}
+function gImplied() {
+  for (let g = 0; g < 50; g++) {
+    const [dn, o] = [['gutshot', 4], ['proyecto de escalera abierta', 8], ['proyecto de color', 9], ['un par que busca set', 2]][rint(4)], P = POTS[rint(5)], B = Math.round(P * [.5, 2 / 3, 1][rint(3)]);
+    const e = M.hitOne(o, 46), X = ((1 - e) * B - e * (P + B)) / e; if (X <= 0) continue;
+    const ans = Math.round(X / 10) * 10;
+    return { q: `Turn. Bote <b>${P}</b>, te apuestan <b>${B}</b> y tienes <b>${dn}</b> (${o} outs, ≈ ${pct(e, 0)}). ¿Cuántas fichas más tendrías que ganarle <b>cuando ligues</b> para que pagar valga la pena?`, vis: '',
+      o: opts(ans, [ans * 2, Math.round(ans / 2 / 10) * 10, ans + 50, Math.max(10, ans - 50), B, P].filter(x => x > 0)).map(x => ({ ...x, l: '≈ ' + x.l })),
+      exp: `Por cada vez que ligas fallas ${nf((1 - e) / e)} veces. Lo que pierdes al fallar (${nf((1 - e) / e)} × ${B}) tiene que cubrirlo lo que ganas al ligar: ${P + B} ahora + <b>≈ ${ans}</b> después. Si el rival no tiene esas fichas o no te las va a pagar, foldea.` };
+  }
+}
+function gMade() {
+  for (let g = 0; g < 500; g++) {
+    const d = shuffle([...Array(52).keys()]), h = d.slice(0, 2), bd = d.slice(2, 2 + (Math.random() < .7 ? 3 : 4)), c = M.classify(h[0], h[1], bd);
+    const draw = c.draws.find(x => x !== 'bdfd' && x !== 'overcards');
+    if (Math.random() < .35 && draw) {
+      const keys = ['combo', 'fd', 'oesd', 'gutshot'];
+      return { q: `¿Qué <b>proyecto</b> tienes?`, vis: `<div>${handH(h)}<span>tu mano</span></div><div>${handH(bd)}<span>${bd.length === 3 ? 'flop' : 'turn'}</span></div>`,
+        o: shuffle(keys.map(k => ({ l: DSHORT[k], ok: k === draw }))), exp: `Tienes <b>${DSHORT[draw]}</b>${DOUTS[draw] ? ` (${DOUTS[draw]} outs)` : ''}. ${draw === 'fd' || draw === 'combo' ? 'Cuatro cartas del mismo palo entre tu mano y el board.' : 'Cuenta qué valores te faltan para 5 seguidas.'}` };
+    }
+    if (c.made === 'nothing' && Math.random() < .7) continue;
+    const pool = ['set', 'trips', 'twopair', 'overpair', 'tpgk', 'tpwk', 'middle', 'weak', 'ppbelow', 'acehigh', 'nothing', 'flush', 'straight', 'full'];
+    const os = [c.made, ...shuffle(pool.filter(x => x !== c.made)).slice(0, 3)];
+    return { q: `¿Qué <b>mano</b> tienes?`, vis: `<div>${handH(h)}<span>tu mano</span></div><div>${handH(bd)}<span>${bd.length === 3 ? 'flop' : 'turn'}</span></div>`,
+      o: shuffle(os.map(k => ({ l: SHORT[k], ok: k === c.made }))), exp: `Tienes <b>${SHORT[c.made]}</b>.${c.made !== 'nothing' && MADEL[c.made] ? ' ' + MADEL[c.made] + '.' : ' Ni pareja ni proyecto.'}` };
+  }
+}
+function gMatchup() {
+  const top = M.ORDER.slice(0, 120);
+  for (let g = 0; g < 100; g++) {
+    const pick = () => { const hh = top[rint(top.length)], ks = M.CELLS[M.cellOfName(hh)]; return M.COMBOS[ks[rint(ks.length)]]; };
+    const h = pick(), v = pick(); if (new Set([...h, ...v]).size < 4) continue;
+    const [name, rule] = matchup(h, v), names = ['Par contra par', 'Par contra dos cartas mayores', 'Par contra dos cartas menores', 'Par contra una carta mayor y una menor', 'Mano dominada', 'Dos cartas altas contra dos bajas', 'Cartas intercaladas', 'Mismo par', 'Par contra una mano con su misma carta'];
+    const os = [name, ...shuffle(names.filter(x => x !== name)).slice(0, 3)];
+    return { q: `¿Qué <b>tipo de pelea</b> es?`, vis: `<div>${handH(h)}<span>tú</span></div><div><b style="font:700 20px 'Barlow Condensed'">contra</b></div><div>${handH(v)}<span>rival</span></div>`, o: shuffle(os.map(x => ({ l: x, ok: x === name }))), exp: `<b>${name}.</b> ${rule}` };
+  }
+}
+let NORMAL = null;
+function gBoard() {
+  NORMAL = NORMAL || W(topText(.25));
+  const d = shuffle([...Array(52).keys()]), bd = d.slice(0, 3), r = M.boardBreakdown(NORMAL, bd, []), tot = r.bucket.reduce((a, b) => a + b, 0);
+  const ans = Math.round((r.bucket[0] + r.bucket[1]) / tot * 10) * 10;
+  const ranks = bd.map(c => c >> 2).sort((a, b) => b - a), suits = new Set(bd.map(c => c & 3)).size, paired = new Set(ranks).size < 3, conn = ranks[0] - ranks[2] <= 4;
+  const tex = [paired ? 'pareado' : '', suits === 1 ? 'monocolor' : suits === 2 ? 'con dos del mismo palo' : 'de tres palos', conn ? 'conectado' : 'seco', ranks[0] >= 9 ? 'con cartas altas' : 'bajo'].filter(Boolean).join(', ');
+  return { q: `Un rival que juega <b>normal</b> (25 % de las manos) ve este flop. ¿Qué parte de sus manos tiene <b>pareja o algo mejor</b>?`, vis: `<div>${handH(bd)}<span>flop</span></div>`,
+    o: opts(ans, [10, 20, 30, 40, 50, 60, 70, 80]).map(x => ({ ...x, l: '≈ ' + pc(x.l) })),
+    exp: `Board ${tex}. Tiene pareja o más el <b>${pct((r.bucket[0] + r.bucket[1]) / tot, 0)}</b>, un ${pct(r.bucket[2] / tot, 0)} solo proyecto y un ${pct(r.bucket[3] / tot, 0)} nada. Truco: las cartas altas le pegan a los rangos que suben (llevan A, K, Q); los boards bajos y conectados, a los que pagan.` };
+}
+function gRiver() {
+  const [lab, f] = SIZES[2 + rint(4)], ans = Math.round(M.bluffShare(1, f) * 100);
+  return { q: `River. Apuestas <b>${lab === 'Bote' ? 'el bote' : lab + ' de bote'}</b>. ¿Qué parte de tus apuestas pueden ser faroles para que al rival le dé igual pagar o no?`, vis: '',
+    o: opts(ans, [20, 25, 29, 33, 40, 50, 60]).map(x => ({ ...x, l: pc(x.l) })),
+    exp: `Es lo mismo que las pot odds que le das: apuesta ÷ bote final = <b>${ans} %</b> faroles, o sea ${nf((100 - ans) / ans)} apuestas de valor por cada farol.` };
+}
+function gSPR() {
+  if (Math.random() < .5) {
+    const P = [50, 60, 80, 100, 120][rint(5)], S2 = P * [1.5, 2, 3, 4, 5, 8, 10][rint(7)], ans = Math.round(S2 / P * 10) / 10;
+    return { q: `En el flop hay <b>${P}</b> en el bote y os quedan <b>${S2}</b> a cada uno. ¿Qué SPR hay?`, vis: '', o: opts(ans, [ans * 2, ans / 2, ans + 1, ans - 1, 3, 6].filter(x => x > 0).map(x => Math.round(x * 10) / 10), x => nf(x)), exp: `SPR = stack ÷ bote = ${S2} ÷ ${P} = <b>${nf(ans)}</b>.` };
+  }
+  const spr = [1.5, 2, 4, 5, 8, 12][rint(6)], k = spr < 3 ? 0 : spr <= 6 ? 1 : 2, L = ['Ir por todo con top pair buena', 'Top pair aguanta dos calles, no todo', 'Jugarte todo solo con set o mejor'];
+  return { q: `SPR <b>${nf(spr)}</b> y tienes <b>top pair con buen kicker</b>. ¿Qué plan?`, vis: '', o: L.map((l, i) => ({ l, ok: i === k })), exp: `Menos de 3: top pair vale para todo el stack. De 3 a 6: dos calles de valor. Más de 6: para el stack entero hacen falta sets, escaleras o colores.` };
+}
+const gOdds0 = () => genOdds(0), gOdds12 = () => genOdds(1 + rint(2));
+
+const RUTA = [
+  { n: 'Las cuentas', d: 'Lo que tienes que hacer de cabeza sin pensar.', b: [
+    { id: 'combos', t: 'Contar combos', l: 0, g: [gCombosBase], idea: 'Cada mano se puede recibir de un número fijo de formas. Saberlo te dice cuántas manos fuertes puede tener el rival.', ej: () => `<div class="ejc">${handH([51, 50])}${handH([51, 49])}${handH([51, 48])}${handH([50, 49])}${handH([50, 48])}${handH([49, 48])}</div><p class="mute">Las 6 formas de tener AA.</p>`, truco: 'Par = 6 · Suited = 4 · Offsuit = 12 · Total de una mano sin par = 16.',
+      cards: [['Combos de un par (AA)', '6'], ['Combos de una mano suited (AKs)', '4'], ['Combos de una mano offsuit (AKo)', '12'], ['Combos de AK en total', '16']] },
+    { id: 'block', t: 'Bloqueadores', l: 1, g: [genCombos], idea: 'Lo que tú ves (en tu mano o en el board), el rival no lo puede tener. Cada carta vista le quita combos.', ej: () => `<div class="ejc">${handH([51])}<span class="mute">→ AA baja de 6 a <b>3</b>, AK de 16 a <b>12</b></span></div>`, truco: 'Un par con una carta vista: 6 → 3. Con dos: 6 → 1. Sets en un flop sin pareja: 3 por carta → 9.',
+      cards: [['AA si ves un as', '3'], ['AA si ves dos ases', '1'], ['AK si ves un as', '12'], ['Sets posibles en un flop sin pareja', '9']] },
+    { id: 'outs', t: 'Outs', l: 5, g: [gOutsTipo, genOuts], idea: 'Los outs son las cartas que te mejoran a la mano ganadora. Contarlos es el primer paso para saber si pagar.', ej: () => `<div class="ejc">${handH([29, 25])}${handH([49, 17, 3])}</div><p class="mute">9♥8♥ en A♥6♥2♣: quedan 9 corazones.</p>`, truco: 'Color 9 · Escalera abierta 8 · Gutshot 4 · Color + escalera 15 · Dos overcards 6.',
+      cards: [['Outs de un proyecto de color', '9'], ['Outs de escalera abierta', '8'], ['Outs de un gutshot', '4'], ['Outs de color + escalera abierta', '15']] },
+    { id: 'rule', t: 'Regla del 2 y del 4', l: 6, g: [gRule], idea: 'Pasa outs a porcentaje sin calculadora. Una carta por venir: × 2. Dos cartas: × 4.', ej: () => `<div class="box">9 outs en el flop, all-in: 9 × 4 = <b>36 %</b> (real 35 %).<br>9 outs en el turn: 9 × 2 = <b>18 %</b> (real 20 %).</div>`, truco: 'Con más de 8 outs en el flop, réstale lo que pase de 8: 15 outs → 60 − 7 = 53 %.',
+      cards: [['Una carta por venir (turn)', 'outs × 2'], ['Dos cartas por venir (flop, all-in)', 'outs × 4'], ['15 outs en el flop', '≈ 53 % (60 − 7)'], ['Color en el turn', '≈ 20 %']] },
+    { id: 'odds', t: 'Pot odds', l: 7, g: [gOdds0], idea: 'Cuánto tienes que ganar para que pagar no pierda fichas: lo que pagas ÷ el bote final.', ej: () => `<div class="box">Bote 100, te apuestan 50. Si pagas, el bote final es 200 y tú pones 50: 50 ÷ 200 = <b>25 %</b>.</div>`, truco: '⅓ bote → 20 % · ½ → 25 % · ⅔ → 29 % · bote → 33 %. Son siempre los mismos: apréndetelos.',
+      cards: [['Te apuestan ⅓ de bote: necesitas', '20 %'], ['Te apuestan ½ bote: necesitas', '25 %'], ['Te apuestan ⅔ de bote: necesitas', '29 %'], ['Te apuestan el bote: necesitas', '33 %']] }] },
+  { n: 'Decidir', d: 'Unir las cuentas para tomar la decisión correcta.', b: [
+    { id: 'call', t: '¿Pagar o foldear?', l: 7, g: [genCall], idea: 'Compara dos números: lo que ganas (outs → %) y lo que necesitas (pot odds). Si ganas más de lo que necesitas, pagas.', ej: () => `<div class="box">Color en el turn (≈ 20 %) contra ½ bote (25 %): 20 &lt; 25 → <b>foldea</b>.<br>Color en el flop all-in (≈ 36 %) contra bote (33 %): 36 &gt; 33 → <b>paga</b>.</div>`, truco: 'Primero cuenta outs, luego mira el tamaño de la apuesta, luego compara. Siempre en ese orden.',
+      cards: [['¿Cuándo pagas?', 'Cuando tu % es mayor que lo que necesitas'], ['Color en el turn contra ½ bote, sin implícitas', 'Foldear (20 % < 25 %)']] },
+    { id: 'ev', t: 'EV: ganar a la larga', l: 8, g: [gEV], idea: 'El EV es lo que ganas o pierdes de media con una decisión. Una mano es suerte; el EV es lo que queda.', ej: () => `<div class="box">Bote 100, te apuestan 50, ganas el 35 %:<br>0,35 × 150 − 0,65 × 50 = <b>+20</b> de media. Pagar es bueno aunque pierdas 2 de cada 3.</div>`, truco: 'EV = % que ganas × lo que ganas − % que pierdes × lo que pierdes.',
+      cards: [['EV de pagar', '% gano × (bote + apuesta) − % pierdo × apuesta'], ['¿Ganar la mano significa que jugaste bien?', 'No: cuenta si la decisión era +EV']] },
+    { id: 'impl', t: 'Odds implícitas', l: 9, g: [gImplied], idea: 'A veces pagar ahora pierde, pero si ligas el rival te paga más después. Esas fichas futuras son las odds implícitas.', ej: () => `<div class="box">Gutshot (≈ 9 %) contra ½ bote (25 %): pagar pierde ahora. Si cuando ligas le sacas su stack, puede valer la pena.</div>`, truco: 'Par chico buscando set: lo ligas 1 de cada 8 veces. Paga solo si los stacks son 15 veces o más lo que pagas.',
+      cards: [['Ligar set con un par en el flop', '≈ 12 % (1 de cada 8)'], ['Stacks para pagar buscando set', '15 veces lo que pagas o más']] }] },
+  { n: 'Leer las manos', d: 'Saber qué tienes tú, qué tiene él y quién manda.', b: [
+    { id: 'made', t: '¿Qué tengo?', l: 2, g: [gMade], idea: 'Pon nombre a tu mano en cuanto ves el board: no es lo mismo top pair que segundo par, ni set que trío.', ej: () => `<div class="ejc">${handH([44, 30])}${handH([45, 18, 0])}</div><p class="mute">K♠9♦ en K♥6♦2♠: top pair con kicker débil.</p>`, truco: 'Top pair = par con la carta más alta del board. Overpair = par en mano mayor que todo el board. Set = par en mano + una en el board.',
+      cards: [['Top pair', 'Par con la carta más alta del board'], ['Overpair', 'Par en mano más alto que el board'], ['Set contra trío', 'Set: par en mano + 1 en el board. Trío: 1 en mano + par en el board']] },
+    { id: 'eq', t: 'Equidad antes del flop', l: 4, g: [gMatchup, genEq], idea: 'Casi todas las peleas antes del flop caen en 6 tipos, y cada tipo tiene un número de memoria.', ej: () => `<div class="ejc">${handH([39, 38])}<b>contra</b>${handH([51, 47])}</div><p class="mute">JJ contra AK: par contra dos altas → ≈ 55 %.</p>`, truco: 'Par contra par 80 · Par contra dos altas 55 · Dominada 70 · Altas contra bajas 60 · Par contra dos menores 85.',
+      cards: [['Par mayor contra par menor', '80 / 20'], ['Par contra dos cartas más altas', '55 / 45'], ['Mano dominada (AK contra AQ)', '70 / 30'], ['Dos altas contra dos bajas', '60 / 40']] },
+    { id: 'board', t: 'Su rango contra el board', l: 2, g: [gBoard], idea: 'No juegas contra una mano, sino contra todas las que podría tener. El board decide cuántas de ellas conectan.', ej: () => `<div class="ejc">${handH([44, 22, 3])}<span class="mute">seco: le pega a pocos</span></div><div class="ejc">${handH([20, 17, 15])}<span class="mute">conectado: le pega a muchos</span></div>`, truco: 'Cartas altas → favorecen al que subió. Boards bajos y conectados → al que pagó. Quien tiene ventaja apuesta seguido y pequeño.',
+      cards: [['Board seco (K72 de tres palos)', 'Le pega a pocas manos'], ['Board bajo y conectado (765)', 'Favorece al que pagó desde la ciega'], ['Tienes ventaja de rango', 'Apuesta seguido y pequeño']] }] },
+  { n: 'Jugar como profesional', d: 'Faroles, defensa y planificar la mano.', b: [
+    { id: 'mdf', t: 'Farol y defensa', l: 10, g: [gOdds12], idea: 'Tu farol gana si el rival foldea más de: tu apuesta ÷ (bote + tu apuesta). Y cuando te apuestan a ti, defiende al menos lo contrario.', ej: () => `<div class="box">Farol de ½ bote: necesita que foldee el <b>33 %</b>. Si te apuestan ½ bote, sigue con al menos el <b>67 %</b> de tus manos.</div>`, truco: 'Farol ½ bote → 33 % de fold · bote → 50 %. Defensa ½ bote → 67 % · bote → 50 %.',
+      cards: [['Farol de ½ bote: fold necesario', '33 %'], ['Farol del bote: fold necesario', '50 %'], ['Te apuestan ½ bote: defiende al menos', '67 %']] },
+    { id: 'river', t: 'Valor y farol en el river', l: 12, g: [gRiver], idea: 'En el river ya no hay proyectos. Mezcla apuestas de valor y faroles en la proporción que le da igual al rival.', ej: () => `<div class="box">Apuesta del bote → 33 % faroles: 1 farol por cada 2 manos de valor.</div>`, truco: 'Los faroles que puedes tener = las pot odds que le das al rival. ½ bote → 25 % (1 de cada 4).',
+      cards: [['Faroles con apuesta de ½ bote', '25 % (1 de cada 4)'], ['Faroles con apuesta del bote', '33 % (1 de cada 3)']] },
+    { id: 'spr', t: 'SPR: para cuánto vale tu mano', l: 13, g: [gSPR], idea: 'SPR = stack ÷ bote en el flop. Te dice si con top pair te puedes jugar todo o no.', ej: () => `<div class="box">Bote 100 y quedan 250: SPR 2,5 → con top pair buena vas por todo.</div>`, truco: 'Menos de 3: top pair va por todo · 3 a 6: dos calles · más de 6: todo solo con set o mejor.',
+      cards: [['SPR', 'Stack ÷ bote en el flop'], ['SPR menor que 3 con top pair buena', 'Ir por todo'], ['SPR mayor que 6', 'Todo el stack solo con set o mejor']] }] }
+];
+const BLK = RUTA.flatMap((lv, li) => lv.b.map(b => Object.assign(b, { lv: li })));
+const RKEY = 'rangosRuta', DAY = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5), GAPS = [1, 3, 7, 16, 35];
+let R = { b: {}, c: {}, last: 0, streak: 0 };
+try { R = Object.assign(R, JSON.parse(localStorage.getItem(RKEY) || '{}')); } catch (e) {}
+const rsave = () => { try { localStorage.setItem(RKEY, JSON.stringify(R)); } catch (e) {} };
+const mastered = id => !!(R.b[id] && R.b[id].m);
+const unlocked = i => i === 0 || mastered(BLK[i - 1].id);
+function touchDay() { const d = DAY(); if (R.last === d) return; R.streak = R.last === d - 1 ? R.streak + 1 : 1; R.last = d; rsave(); }
+function dueCards() { const d = DAY(), out = []; for (const b of BLK) if (mastered(b.id)) b.cards.forEach((c, i) => { const k = b.id + i, s = R.c[k]; if (!s || s.due <= d) out.push([b, i, k]); }); return out; }
+function grade(k, ok) { const s = R.c[k] || { box: 0 }; s.box = ok ? Math.min(GAPS.length - 1, (R.c[k] ? s.box + 1 : 1)) : 0; s.due = DAY() + GAPS[s.box]; R.c[k] = s; rsave(); }
+
+// corre una serie de preguntas
+function quiz(el, gens, n, title, onEnd) {
+  let i = 0, ok = 0, Dq = null, fails = [];
+  function next() {
+    if (i >= n) return onEnd(ok, fails);
+    Dq = null; for (let t = 0; t < 6 && !Dq; t++) Dq = gens[rint(gens.length)]();
+    el.innerHTML = `<div class="dr"><div class="qz-h"><span>${title}</span><span>${i + 1} / ${n}</span></div><div class="qz-p">${Array.from({ length: n }, (_, j) => `<i class="${j < i ? (fails.includes(j) ? 'bad' : 'ok') : j === i ? 'cur' : ''}"></i>`).join('')}</div>
+      <div class="dr-q">${Dq.q}</div>${Dq.vis ? `<div class="dr-c">${Dq.vis}</div>` : ''}<div class="answers" id="qzA">${Dq.o.map((o, j) => `<button data-i="${j}">${o.l}</button>`).join('')}</div><div id="qzF" style="width:100%"></div></div>`;
+    let done = false;
+    $('qzA').onclick = e => {
+      const b = e.target.closest('button'); if (!b || done) return; done = true;
+      const o = Dq.o[+b.dataset.i]; if (o.ok) ok++; else fails.push(i);
+      [...$('qzA').children].forEach((x, j) => { if (Dq.o[j].ok) x.classList.add('okb'); else if (x === b) x.classList.add('badb'); });
+      $('qzF').innerHTML = `<div class="dr-fb"><div class="h ${o.ok ? 'ok' : 'bad'}">${o.ok ? 'Correcto' : 'No era esa'}</div><div>${Dq.exp}</div><div><button class="btn pri" id="qzN">${i + 1 < n ? 'Siguiente' : 'Ver resultado'}</button></div></div>`;
+      $('qzN').onclick = () => { i++; next(); window.scrollTo({ top: 0 }); }; $('qzN').focus({ preventScroll: true });
+    };
+  }
+  next();
+}
+
+let rView = null; // null = mapa · {b: índice} = bloque · 'rep' = repaso · 'mix' = mezcla
 function renderAp() {
-  $('vAp').innerHTML = `<div class="view"><p class="q">Lee una lección, toca <b>Probar</b> para verla en el analizador y después <b>Practicar</b> para fijarla. Van de lo básico a lo avanzado.</p>
-    ${LESSONS.map((l, i) => `<details class="lesson"><summary><span class="no">${i + 1}</span><span class="tt">${l.t}<span>${l.s}</span></span><span class="ar">›</span></summary><div class="body">${l.b()}
-      <div class="sh-act">${l.try ? `<button class="btn pri" data-try="${i}">Probar en el analizador</button>` : ''}${l.dr ? `<button class="btn" data-dr="${l.dr}">Practicar</button>` : ''}</div></div></details>`).join('')}</div>`;
+  const el = $('vAp');
+  if (rView && rView.b != null) return renderBlock(rView.b);
+  if (rView === 'rep') return renderReview();
+  if (rView === 'mix') { const ms = BLK.filter(b => mastered(b.id)); return quiz(el, ms.flatMap(b => b.g), 10, 'Mezcla', (ok) => { touchDay(); el.innerHTML = `<div class="view"><div class="card2 verdict ${ok >= 8 ? 'go' : 'meh'}"><div class="vw">${ok} / 10</div><p class="vl">${ok >= 8 ? 'Muy bien: así se juega una mano real, mezclando todo.' : 'Bien. Las mezclas cuestan más: repite hasta sacar 8.'}</p><div class="sh-act" style="justify-content:center"><button class="btn pri" data-r="mix">Otra mezcla</button><button class="btn" data-r="map">Volver a la ruta</button></div></div></div>`; }); }
+  const nm = BLK.filter(b => mastered(b.id)).length, due = dueCards().length, curI = BLK.findIndex((b, i) => unlocked(i) && !mastered(b.id));
+  let html = `<div class="view"><div class="card2 rhead"><div class="rh-top"><div><div class="big">${nm}<small>de ${BLK.length} bloques</small></div><div class="bar thin"><span style="flex-basis:${nm / BLK.length * 100}%;background:var(--hl)"></span></div></div><div class="rh-st"><b>${R.last >= DAY() - 1 ? R.streak : 0}</b>días seguidos</div></div>
+    <div class="rh-act">${due ? `<button class="btn pri" data-r="rep">Repaso de hoy · ${due} tarjetas</button>` : nm ? '<span class="mute">✓ Repaso de hoy hecho. Vuelve mañana.</span>' : ''}${curI >= 0 ? `<button class="btn ${due ? '' : 'pri'}" data-b="${curI}">${R.b[BLK[curI].id] ? 'Seguir' : 'Empezar'}: ${BLK[curI].t}</button>` : ''}${nm >= 3 ? '<button class="btn" data-r="mix">Mezcla de lo aprendido</button>' : ''}</div>
+    <p class="mute">Cada bloque: una idea, un truco y 10 preguntas. Con 8 aciertos queda dominado y se abre el siguiente. Lo dominado vuelve en el repaso diario justo antes de que se te olvide.</p></div>`;
+  let gi = 0;
+  for (const lv of RUTA) {
+    html += `<div class="lvl"><div class="lvl-h"><b>Nivel ${RUTA.indexOf(lv) + 1} · ${lv.n}</b><span class="mute">${lv.d}</span></div><div class="blks">`;
+    for (const b of lv.b) {
+      const i = gi++, m = mastered(b.id), u = unlocked(i), r = R.b[b.id];
+      html += `<button class="blk ${m ? 'm' : u ? 'u' : 'x'}" data-b="${i}"><span class="bn">${m ? '✓' : u ? i + 1 : '🔒'}</span><span class="bt">${b.t}<small>${m ? 'Dominado' + (r.best ? ` · mejor ${r.best}/10` : '') : u ? (r ? `Mejor: ${r.best}/10 · necesitas 8` : 'Disponible') : 'Domina el anterior para abrirlo'}</small></span></button>`;
+    }
+    html += '</div></div>';
+  }
+  el.innerHTML = html + '</div>';
+}
+function renderBlock(i) {
+  const b = BLK[i], r = R.b[b.id], L = LESSONS[b.l];
+  $('vAp').innerHTML = `<div class="view"><button class="lnk" data-r="map">‹ Volver a la ruta</button>
+    <div class="card2 blkc"><div class="mute">Nivel ${b.lv + 1} · Bloque ${i + 1} de ${BLK.length}</div><h3>${b.t}</h3>
+      <div class="step"><span class="stp">1</span><div><b>La idea</b><p>${b.idea}</p></div></div>
+      <div class="step"><span class="stp">2</span><div><b>Míralo</b>${b.ej()}</div></div>
+      <div class="step"><span class="stp">3</span><div><b>El truco para recordarlo</b><div class="box trick">${b.truco}</div></div></div>
+      <div class="step"><span class="stp">4</span><div><b>Demuéstralo</b><p>10 preguntas. Con 8 aciertos queda dominado${i + 1 < BLK.length ? ' y se abre el siguiente bloque' : ''}.</p><div class="sh-act"><button class="btn pri" data-go="${i}">${r ? 'Intentar otra vez' : 'Empezar las 10 preguntas'}</button>${L && L.try ? `<button class="btn" data-try="${b.l}">Verlo en el analizador</button>` : ''}</div>${r ? `<p class="mute">Tu mejor resultado: ${r.best}/10${r.m ? ' · dominado ✓' : ''}</p>` : ''}</div></div>
+      ${L ? `<details class="lesson"><summary><span class="tt">Explicación completa<span>Con tablas y más ejemplos</span></span><span class="ar">›</span></summary><div class="body">${L.b()}</div></details>` : ''}</div></div>`;
+}
+function renderReview() {
+  const el = $('vAp'), list = shuffle(dueCards()).slice(0, 12);
+  if (!list.length) { rView = null; return renderAp(); }
+  let k = 0, ok = 0;
+  function show() {
+    if (k >= list.length) {
+      touchDay();
+      const ms = BLK.filter(b => mastered(b.id));
+      el.innerHTML = `<div class="view"><div class="card2 verdict go"><div class="vw">${ok} / ${list.length}</div><p class="vl">Repaso hecho. Lo que fallaste vuelve mañana; lo que sabías, en unos días.</p><div class="sh-act" style="justify-content:center">${ms.length ? '<button class="btn pri" data-r="mixs">3 preguntas para cerrar</button>' : ''}<button class="btn" data-r="map">Volver a la ruta</button></div></div></div>`;
+      return;
+    }
+    const [b, ci, key] = list[k], [front, back] = b.cards[ci];
+    el.innerHTML = `<div class="view"><div class="dr"><div class="qz-h"><span>Repaso · ${b.t}</span><span>${k + 1} / ${list.length}</span></div>
+      <div class="fc" id="fc"><div class="fc-f">${front}</div><div class="fc-b" hidden>${back}</div></div>
+      <p class="mute" id="fcH">Piensa la respuesta y después tócala para verla.</p>
+      <div class="sh-act" id="fcA" hidden><button class="btn" data-g="0">No lo sabía</button><button class="btn pri" data-g="1">Lo sabía</button></div></div></div>`;
+    $('fc').onclick = () => { $('fc').querySelector('.fc-b').hidden = false; $('fcA').hidden = false; $('fcH').hidden = true; };
+    $('fcA').onclick = e => { const g = e.target.dataset.g; if (g == null) return; grade(key, g === '1'); if (g === '1') ok++; k++; show(); };
+  }
+  show();
+}
+
+function bindAp() {
   $('vAp').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.try != null) { LESSONS[+b.dataset.try].try(); go('analizar'); }
-    else if (b.dataset.dr) { drill = b.dataset.dr; try { localStorage.setItem('rangosDrill', drill); } catch (x) {} go('practicar'); }
+    const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+    if (d.r === 'map') { rView = null; renderAp(); window.scrollTo({ top: 0 }); }
+    else if (d.r === 'rep') { rView = 'rep'; renderAp(); }
+    else if (d.r === 'mix') { rView = 'mix'; renderAp(); }
+    else if (d.r === 'mixs') { const ms = BLK.filter(x => mastered(x.id)); quiz($('vAp'), ms.flatMap(x => x.g), 3, 'Para cerrar', ok => { $('vAp').innerHTML = `<div class="view"><div class="card2 verdict go"><div class="vw">${ok} / 3</div><p class="vl">Listo por hoy.</p><div class="sh-act" style="justify-content:center"><button class="btn" data-r="map">Volver a la ruta</button></div></div></div>`; }); }
+    else if (d.b != null) { const i = +d.b; if (!unlocked(i)) { t.classList.add('shake'); setTimeout(() => t.classList.remove('shake'), 400); return; } rView = { b: i }; renderAp(); window.scrollTo({ top: 0 }); }
+    else if (d.go != null) {
+      const i = +d.go, bk = BLK[i];
+      quiz($('vAp'), bk.g, 10, bk.t, ok => {
+        const st = R.b[bk.id] = R.b[bk.id] || { best: 0, m: false }; st.best = Math.max(st.best, ok); const nowM = ok >= 8 && !st.m; if (ok >= 8) st.m = true; rsave(); touchDay();
+        const nx = i + 1 < BLK.length ? BLK[i + 1] : null;
+        $('vAp').innerHTML = `<div class="view"><div class="card2 verdict ${ok >= 8 ? 'go' : 'meh'}"><div class="vw">${ok} / 10</div>
+          <p class="vl">${ok >= 8 ? (nowM ? '¡Bloque dominado! ' + (nx ? 'Se abrió <b>' + nx.t + '</b>.' : 'Terminaste la ruta.') : 'Sigues dominándolo.') : 'Necesitas 8. Vuelve a mirar la idea y el truco, y repite: cada intento trae preguntas nuevas.'}</p>
+          ${ok >= 8 ? '<div class="box trick">Sus tarjetas entran en tu <b>repaso diario</b>: te las preguntaré justo antes de que se te olviden.</div>' : ''}
+          <div class="sh-act" style="justify-content:center">${ok >= 8 && nx ? `<button class="btn pri" data-b="${i + 1}">Siguiente: ${nx.t}</button>` : `<button class="btn pri" data-go="${i}">Intentar otra vez</button>`}<button class="btn" data-b="${i}">Ver la idea</button><button class="btn" data-r="map">Ruta</button></div></div></div>`;
+      });
+    }
+    else if (d.try != null) { LESSONS[+d.try].try(); go('analizar'); }
   };
 }
 
@@ -857,7 +1107,7 @@ function go(v) {
   RP.tab(quiz);
   if (v === 'analizar') renderAn();
   else if (v === 'practicar' && !quiz) newDrill();
-  else if (v === 'aprender') renderAp();
+  else if (v === 'aprender') { if (!(rView && rView.b != null)) rView = null; renderAp(); }
 }
 $('tabs').onclick = e => { const v = e.target.dataset.v; if (v) go(v); };
 $('toAn').onclick = () => {
@@ -867,6 +1117,6 @@ $('toAn').onclick = () => {
   S.tool = 'bd'; save(); go('analizar');
 };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sh.hidden) closeSheet(); });
-buildAn(); buildDrillBar();
+buildAn(); buildDrillBar(); bindAp();
 go(['rangos', 'practicar', 'analizar', 'aprender'].includes(view) ? view : 'rangos');
 })();
